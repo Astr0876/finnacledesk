@@ -35,11 +35,11 @@ Some answers come from what **you** built, and some from the full FinnacleDesk y
 
 For each question, write two or three sentences in your own words, with one real number or file name from your build.
 
-1.
+1.point to: the chat page, the server, handle(), the agent and its tools; what you would not add, and why.
 2.
 3.
-4.
-5.
+4.point to: three tries with a growing wait, then an apology; the wi-fi done check.
+5.point to: made-up data only; keys in .env; the asker never taken from the message.
 6.
-7.
-8.
+7.point to: the tokens and seconds under a reply; the cost in langsmith; why module 3b needs two or three ai calls; the cost and latency lines in your eval report.
+8.all modules, so module 1 is included. point to: your git tags; the piece you built in each module and what was given; kiro's notes in guide-history; one kiro recommendation you rejected, and why.
