@@ -1,15 +1,16 @@
 # G.U.I.D.E. State
 
-## Current module
-Module 1 — Fill `call_gemini()` in `gemini_client.py`
+**Current Module:** Module 2 - RAG over the handbook
 
-## Current stage
-Complete
+**Current Stage:** Finish
 
-## Stages completed
+**Stages completed:** 
 - Start
-- Requirements (Discover)
-- Execution Plan (Discover)
-- Code Generation Plan (Build)
-- Code and Test Run (Build)
-- Finish (Deploy)
+- Requirements
+- Execution Plan
+- Code Generation Plan
+- Code and Test Run
+
+---
+
+This file tracks progress through the G.U.I.D.E. workflow for the current module.

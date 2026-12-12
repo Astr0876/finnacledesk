@@ -1,90 +1,55 @@
-# Requirements — Module 1
+# Requirements - Module 2: RAG over the Handbook
 
 ## Goal
 
-Fill the body of `call_gemini(message_text, system_instruction)` in
-`gemini_client.py` so FinnacleDesk can send a question to Gemini and get back
-a reply with real token counts, retrying automatically if Gemini is temporarily
-unavailable.
+Enable FinnacleDesk to answer Finance questions using the company handbook instead of Gemini's general knowledge. The desk must show only real sources: rule IDs that the search actually found, never made-up IDs like FIN-099.
 
----
+## Functional Requirements
 
-## Functional requirements
+### FR-1: Split handbook into rules
+`split_into_rules(text)` in `build_index.py` must parse the cleaned handbook text and return a list of rule dictionaries. Each rule starts with a heading that matches `RULE_ID_PATTERN` (e.g., "### **FIN-001 Meals**"). A rule's text runs from after its heading to the start of the next heading (or end of file), with leading and trailing whitespace trimmed. Each dict contains:
+- `rule_id`: the uppercase ID (e.g., "FIN-001")
+- `title`: the title text (e.g., "Meals")
+- `text`: the rule's body content only, no heading
+- `full_content`: formatted as `f"{rule_id} {title}\n\n{text}"`
 
-### FR1 — Make the Gemini call
+**Test:** `test_the_handbook_splits_into_its_12_rules()` checks that the saved handbook yields exactly 12 rules with valid IDs. `test_each_rule_has_its_id_title_and_text()` verifies FIN-001 has title "Meals", contains "2,500", and doesn't include "FIN-003" (proving it stops at the next heading).
 
-`call_gemini` must create a `genai.Client` using the API key from the
-environment (`os.getenv("GEMINI_API_KEY")`) and call
-`client.models.generate_content` with:
-- `model=MODEL_NAME`
-- `contents=message_text`
-- `config=types.GenerateContentConfig(system_instruction=system_instruction)`
+### FR-2: Search for closest passages
+`search(question)` in `handbook_search.py` must return the TOP_K (5) handbook passages closest to the question, ordered best match first. It calls `embed_question(question)` to get the question's vector, then `open_collection()` to get the Chroma index, then queries the collection. Each returned passage is a dict with `rule_id`, `title`, `text`, `source` (from metadata), plus `score`: the closeness from 0 to 1, calculated as `max(0.0, min(1.0, 1.0 - distance))` where distance is the cosine distance Chroma returns.
 
-**Test:** `test_it_sends_the_question_and_the_instruction` checks that the
-recorded call carries exactly these values.
+**Test:** `test_the_closest_rule_comes_first()` checks that with a fake embedder pointing at FIN-003, that rule comes first with score > 0.99. `test_passages_are_best_first_with_all_their_fields()` confirms scores are descending, all between 0 and 1, and all required fields are present.
 
-### FR2 — Return the reply text
+### FR-3: Filter out made-up rule IDs
+`found_rule_ids(reply, passages)` in `handbook_search.py` must return only the rule IDs that (a) the reply mentions AND (b) the search actually found, in the order the reply first mentions them. It searches the reply for all matches of the RULE_ID pattern, deduplicates them preserving first-mention order, then keeps only IDs that appear in the passages list. This is plain Python string matching: no AI call.
 
-The function must return a dict containing `reply`: the text from the response.
-If the response has no text, `reply` must be `""`.
+**Test:** `test_only_rule_ids_the_search_found_are_kept()` gives passages [FIN-001, FIN-003] and a reply mentioning FIN-099 and FIN-001, expecting [FIN-001] only. `test_a_made_up_rule_is_never_shown_as_a_source()` mocks the full flow: search returns FIN-001 and FIN-011, Gemini replies with FIN-001 and FIN-099, citations should list only FIN-001.
 
-**Test:** `test_it_returns_the_answer` asserts `reply == "Hello from Gemini."`.
+## Guardrails
 
-### FR3 — Return real token counts
+### GR-1: Never show a made-up source
+If Gemini's reply mentions a rule ID the search didn't find (e.g., FIN-099), that ID must never appear in the citations list shown to the user. Enforcement: `found_rule_ids()` filters the reply's IDs against the passages list before handler.py builds citations.
 
-The dict must contain `usage_metadata` with three keys read directly from
-`response.usage_metadata`:
-- `input_tokens` ← `prompt_token_count`
-- `output_tokens` ← `candidates_token_count`
-- `total_tokens` ← `total_token_count`
+**Test:** Success criteria #4 asks FIN-099 and checks no citation appears. The test `test_a_made_up_rule_is_never_shown_as_a_source()` confirms this programmatically.
 
-These must never be estimated or invented; LangSmith derives its cost report
-from them.
+### GR-2: Keep API keys out of code and logs
+No function should read, print, or search `.env`. To verify keys aren't in staged files, use: `git diff --cached --name-only | xargs grep -lsE "AIza[0-9A-Za-z_-]{30}|lsv2_[a-z]{2}_"` (shows file names only if keys found, nothing if clean).
 
-**Test:** `test_it_returns_the_real_token_counts` asserts
-`{"input_tokens": 12, "output_tokens": 5, "total_tokens": 17}`.
+**Test:** Manual check at Finish stage before commit.
 
-### FR4 — Return call duration
+### GR-3: Preserve the given structure
+Don't change `RULE_ID_PATTERN`, the download logic, the embedding calls, or the locked tests. Keep `chromadb==1.5.9` as pinned in the project.
 
-The dict must contain `duration`: a non-negative number (int or float) of
-seconds the call took, measured from before the first attempt to after the
-final outcome, including any retry waits.
+**Test:** `uv run check.py` will catch import or syntax errors. The pinned version is in pyproject.toml.
 
-**Test:** `test_it_reports_how_long_the_call_took` asserts
-`isinstance(duration, (int, float)) and duration >= 0`.
+## How Requirements Will Be Tested
 
-### FR5 — Retry on any exception, up to 3 attempts total
+1. **Unit tests (locked):** `uv run pytest tests/test_module2.py` must pass all non-live tests with no modifications to that file.
 
-If the Gemini call raises any exception, the function must try again, up to
-3 attempts in total, using tenacity with
-`stop_after_attempt(3)` and `wait_exponential(multiplier=1, min=1, max=4)`.
-The retry logic must live inside the function body (not as an extra decorator
-on `call_gemini`), so the `@traceable` decorator remains the outermost one.
+2. **Index building:** `uv run build_index.py` must end with "Rules indexed: 12", confirming `split_into_rules()` found all 12 rules.
 
-**Test:** `test_a_failure_is_retried` injects one `RuntimeError` then `"ok"`;
-asserts the reply arrives and that exactly 2 calls were made.
+3. **Real query - valid ID:** `uv run ask.py "What is my meal limit?" --as E012` must cite FIN-001 (the meal rule) and show only rules the reply actually mentions.
 
-### FR6 — Raise `GeminiAPIError` after 3 failed attempts
+4. **Real query - made-up ID:** `uv run ask.py "What does rule FIN-099 say?" --as E012` must show no citation for FIN-099, because the search never finds it.
 
-If all 3 attempts fail, the function must raise `GeminiAPIError` with a short
-message. `handler.py` catches this and returns a user-friendly reply.
-
-**Test:** `test_it_gives_up_after_three_attempts` injects five `RuntimeError`s;
-asserts `GeminiAPIError` is raised and exactly 3 calls were made.
-
----
-
-## Guardrails (what must never happen)
-
-| Rule | How the code enforces it |
-|---|---|
-| The API key must never appear in logs, output, or any file | The key is read with `os.getenv(...)` at call time and never stored, printed, or logged |
-| Token counts must never be invented | Counts are read from `response.usage_metadata` only; no defaults or estimates |
-| `@traceable` must remain the outermost decorator | Retry logic is a nested helper inside the function body, not an extra decorator |
-| `pyproject.toml` versions are not changed | File is not touched |
-
----
-
-## Scope
-
-One file changes: `gemini_client.py`. Nothing else is added or modified.
+5. **Code quality:** `uv run check.py` (ruff format and lint) must pass every line.

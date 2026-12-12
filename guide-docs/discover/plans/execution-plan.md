@@ -1,76 +1,59 @@
-# Execution Plan — Module 1
+# Execution Plan - Module 2: RAG over the Handbook
 
-## File changed
+## Files to Change (in order)
 
-| File | Action |
-|---|---|
-| `gemini_client.py` | Fill the body of `call_gemini()` |
+### 1. `build_index.py` - Add `split_into_rules()`
+Fill the `split_into_rules(text)` function to parse the cleaned handbook text and extract 12 rules. This function:
+- Uses `RULE_ID_PATTERN.finditer()` to find all rule headings (e.g., "### **FIN-001 Meals**")
+- For each match, extracts rule_id (group 1) and title (group 2)
+- Extracts text from after the heading to the start of the next heading (or end of file)
+- Strips leading/trailing whitespace from the text
+- Returns a list of dicts with rule_id, title, text, and full_content
 
-No other file is added or changed.
+**Why first:** The index builder needs this to create the handbook index that the search functions will use.
 
----
+### 2. `handbook_search.py` - Add `search()`
+Fill the `search(question)` function to query the handbook index. This function:
+- Calls `embed_question(question)` to get the question's embedding vector
+- Calls `open_collection()` to get the Chroma collection
+- Calls `collection.query(query_embeddings=[vector], n_results=TOP_K)` to find closest passages
+- Builds a list of passage dicts, each with rule_id, title, text, source (from metadata) and score
+- Calculates score as `max(0.0, min(1.0, 1.0 - distance))` where distance comes from Chroma
+- Returns the passages (Chroma already sorts them best-first)
 
-## What the body will do, in order
+**Why second:** Once the index exists, we can search it. This enables handler.py to find relevant passages.
 
-1. **Record the start time** using `time.time()` before the first attempt, so
-   the duration includes every retry and every wait between retries.
+### 3. `handbook_search.py` - Add `found_rule_ids()`
+Fill the `found_rule_ids(reply, passages)` function to filter rule IDs. This function:
+- Uses `RULE_ID.findall(reply)` to extract all rule IDs mentioned in the reply
+- Builds a set of passage IDs from the passages list for fast lookup
+- Iterates through the found IDs, keeping only those in the passage set
+- Uses a list to preserve first-mention order while deduplicating
+- Returns the filtered list
 
-2. **Define an inner helper** `_attempt()` decorated with tenacity's `@retry`:
-   - `stop=stop_after_attempt(3)` — give up after 3 total calls
-   - `wait=wait_exponential(multiplier=1, min=1, max=4)` — wait 1 s, then up
-     to 4 s, between attempts
-   - `reraise=True` — after the third failure, tenacity re-raises the last
-     exception so we can catch it in the outer function
+**Why third:** This completes the RAG pipeline. Handler.py already calls this to filter citations.
 
-   Inside `_attempt()`:
-   - Create `genai.Client(api_key=os.getenv("GEMINI_API_KEY"))`.
-   - Call `client.models.generate_content(model=MODEL_NAME, contents=message_text,
-     config=types.GenerateContentConfig(system_instruction=system_instruction))`.
-   - Return the response object.
+## Tests to Write
 
-   Placing the retry here (inside the body, not as a second decorator on
-   `call_gemini`) keeps `@traceable` as the only decorator on `call_gemini`,
-   as required.
+No new test files needed. The locked tests in `tests/test_module2.py` cover all three functions:
+- `test_the_handbook_splits_into_its_12_rules()` and `test_each_rule_has_its_id_title_and_text()` test `split_into_rules()`
+- `test_the_closest_rule_comes_first()` and `test_passages_are_best_first_with_all_their_fields()` test `search()`
+- `test_only_rule_ids_the_search_found_are_kept()` and `test_a_made_up_rule_is_never_shown_as_a_source()` test `found_rule_ids()`
 
-3. **Call `_attempt()`** inside a `try/except`. If it raises (all 3 attempts
-   exhausted), compute the elapsed time and raise `GeminiAPIError` with a short
-   message.
+## What We Will Not Do
 
-4. **On success**, read `response.usage_metadata` for the three token counts,
-   compute elapsed time, and return the dict:
-   ```python
-   {
-       "reply": response.text or "",
-       "usage_metadata": {
-           "input_tokens":  response.usage_metadata.prompt_token_count,
-           "output_tokens": response.usage_metadata.candidates_token_count,
-           "total_tokens":  response.usage_metadata.total_token_count,
-       },
-       "duration": time.time() - start,
-   }
-   ```
+- **Not changing:** The download logic, embedding calls, or Chroma storage in `build_index.py`
+- **Not changing:** `open_collection()` or `embed_question()` in `handbook_search.py`
+- **Not changing:** `handler.py`, `main.py`, `ui/` folder, or the locked test file
+- **Not adding:** New dependencies (chromadb 1.5.9 is already pinned)
+- **Not adding:** Logging, error handling beyond what's already present, or config options
+- **Not optimizing:** Batch embedding, caching, or index updates (out of scope for this module)
 
----
+## Validation Steps
 
-## Tests that must pass
-
-All six tests in `tests/test_module1.py` (the live test is skipped unless
-`RUN_LIVE=1`):
-
-| Test | What it checks |
-|---|---|
-| `test_it_returns_the_answer` | `reply == "Hello from Gemini."` |
-| `test_it_returns_the_real_token_counts` | exact counts from `usage_metadata` |
-| `test_it_sends_the_question_and_the_instruction` | model, contents, config passed correctly |
-| `test_it_reports_how_long_the_call_took` | `duration >= 0` and is a number |
-| `test_a_failure_is_retried` | one failure then success, 2 total calls |
-| `test_it_gives_up_after_three_attempts` | raises `GeminiAPIError`, 3 total calls |
-
----
-
-## What this plan does not do
-
-- No changes to `handler.py`, `main.py`, `ask.py`, `check.py`, `pyproject.toml`,
-  or any file in `ui/` or `tests/`.
-- No conversation history (Module 3).
-- No image support (out of scope for Module 1).
+After implementing the three functions:
+1. Run `uv run pytest tests/test_module2.py` to verify all tests pass
+2. Run `uv run build_index.py` to build the index and confirm 12 rules indexed
+3. Run `uv run ask.py "What is my meal limit?" --as E012` to test with a valid question
+4. Run `uv run ask.py "What does rule FIN-099 say?" --as E012` to test made-up rule filtering
+5. Run `uv run check.py` to verify code formatting and linting
