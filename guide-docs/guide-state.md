@@ -4,7 +4,7 @@
 Module 1 — Fill `call_gemini()` in `gemini_client.py`
 
 ## Current stage
-Finish (Deploy) — student approved; committing
+Complete
 
 ## Stages completed
 - Start
@@ -12,3 +12,4 @@ Finish (Deploy) — student approved; committing
 - Execution Plan (Discover)
 - Code Generation Plan (Build)
 - Code and Test Run (Build)
+- Finish (Deploy)
