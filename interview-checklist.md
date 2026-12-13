@@ -37,9 +37,11 @@ For each question, write two or three sentences in your own words, with one real
 
 1.point to: the chat page, the server, handle(), the agent and its tools; what you would not add, and why.
     3a - The chat page sends all messages to handle(). Only the agent calls the model and chooses what tools to use.The claims lookup is behind another tool that gets the asker (from the system – not the msg).
+    3b -    The chat page sends each message to handle() that runs the guard then the agent (only the agent calls the model).
 
 2.The desk asks for the rule id and the code drops anything that isn’t in the passage it sent. The evals pick up the rest.
 3. 3a - The claims tool doesn’t take an emp-id therefore the agent cannot name anyone else. The desk will refuse anything it shouldn’t deal with prior to calling the model. The agent stops after 4 tries.
+    3b - The guard stops the other staff ids from getting to the model. The agent stops after 4 ai calls and the claim tool doesn’t take any employee id.
 
 4.point to: three tries with a growing wait, then an apology; the wi-fi done check.
 
@@ -47,8 +49,11 @@ For each question, write two or three sentences in your own words, with one real
     3a- Only make-believe data goes into the model. The Gemini key stays in the .env and the asker’s id is from the system (not the emp’s msg).
 
 6.Just a simple list of the passages by rule id. It’s small enough and doesn’t change that a list is easier than a db.
+    3b - The agent maintains a simple list of what happens (each model and tool call) for each message.
 
 7.point to: the tokens and seconds under a reply; the cost in langsmith; why module 3b needs two or three ai calls; the cost and latency lines in your eval report.
+    3b - one answer takes two or three model calls, so it costs more and takes longer.
 
 8.all modules, so module 1 is included. point to: your git tags; the piece you built in each module and what was given; kiro's notes in guide-history; one kiro recommendation you rejected, and why.
-    3a - To make it easier for checking each part, i have put tags on each module (module-1, module-2, module-3a). This way i could build just the bit that the guide wanted at the tim
+    3a - To make it easier for checking each part, i have put tags on each module (module-1, module-2, module-3a). This way i could build just the bit that the guide wanted at the tim 
+    3b - I have tagged module-3b and done just the guard and agent. The starter gave me the chat page, tool server and the tests.
