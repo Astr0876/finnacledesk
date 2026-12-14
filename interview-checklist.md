@@ -38,8 +38,12 @@ For each question, write two or three sentences in your own words, with one real
 1.point to: the chat page, the server, handle(), the agent and its tools; what you would not add, and why.
     3a - The chat page sends all messages to handle(). Only the agent calls the model and chooses what tools to use.The claims lookup is behind another tool that gets the asker (from the system – not the msg).
     3b -    The chat page sends each message to handle() that runs the guard then the agent (only the agent calls the model).
+    6- The eval’s sit next to the desk (not inside). They run the same cases on every push – this allows for changes to the chat page or handle() to be checked without calling a live model.
 
 2.The desk asks for the rule id and the code drops anything that isn’t in the passage it sent. The evals pick up the rest.
+ 6- Since the eval’s replay the answer the same thing happens on github. The run turns red if there is a problem (before anyone else sees it).
+
+
 3. 3a - The claims tool doesn’t take an emp-id therefore the agent cannot name anyone else. The desk will refuse anything it shouldn’t deal with prior to calling the model. The agent stops after 4 tries.
     3b - The guard stops the other staff ids from getting to the model. The agent stops after 4 ai calls and the claim tool doesn’t take any employee id.
     4 - The model only reads the receipt. The decision is made by decide_claim(), which is just plain python (no ai call), so a line that says pre-approved on a receipt doesn’t affect the decision. If there is anything unclear, it is sent to the manager (never auto-approved).
@@ -58,9 +62,11 @@ For each question, write two or three sentences in your own words, with one real
 7.point to: the tokens and seconds under a reply; the cost in langsmith; why module 3b needs two or three ai calls; the cost and latency lines in your eval report.
     3b - one answer takes two or three model calls, so it costs more and takes longer.
     4 - As decide_claim() doesn’t make any model calls then there is no cost or time for the decision. The read of the receipt is the only model call – the tokens and seconds appear in the reply.
+    6- The eval report puts the cost and latency next to the success rate. I have quoted the numbers from my run.
 
 8.all modules, so module 1 is included. point to: your git tags; the piece you built in each module and what was given; kiro's notes in guide-history; one kiro recommendation you rejected, and why.
     3a - To make it easier for checking each part, i have put tags on each module (module-1, module-2, module-3a). This way i could build just the bit that the guide wanted at the tim 
     3b - I have tagged module-3b and done just the guard and agent. The starter gave me the chat page, tool server and the tests.
     4 - I tagged module-4 and I have only done decide_claim(). The starter gave me the receipt flow, the claims db and the 4-ways lab. My earlier notes were in guide-history.
     5 - I tagged module-5 and have done the 4 functions in links.py. The starter gave me the manager pages, the approve stuff and the tests.
+    6- I tagged module-6 and just added the 2 eval’s. The starter gave me the runner, the recordings and the github process.
